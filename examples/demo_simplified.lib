@@ -1,0 +1,38 @@
+/* Synthetic library in the simplified cell-level format read by python-sta-isc.
+   Time is in ns and capacitance in fF. The numbers are invented for the example. */
+library (demo_simplified) {
+  cell (INV) {
+    capacitance : 1.5;
+    cell_delay (table_3_3) {
+      index_1 ("0.001, 0.020, 0.100");
+      index_2 ("1.0, 8.0, 40.0");
+      values ("0.005, 0.012, 0.045", \
+              "0.009, 0.017, 0.050", \
+              "0.018, 0.031, 0.069");
+    }
+    output_slew (table_3_3) {
+      index_1 ("0.001, 0.020, 0.100");
+      index_2 ("1.0, 8.0, 40.0");
+      values ("0.004, 0.011, 0.046", \
+              "0.007, 0.013, 0.047", \
+              "0.016, 0.023, 0.054");
+    }
+  }
+  cell (NAND) {
+    capacitance : 1.6;
+    cell_delay (table_3_3) {
+      index_1 ("0.001, 0.020, 0.100");
+      index_2 ("1.0, 8.0, 40.0");
+      values ("0.008, 0.017, 0.058", \
+              "0.013, 0.022, 0.063", \
+              "0.026, 0.040, 0.085");
+    }
+    output_slew (table_3_3) {
+      index_1 ("0.001, 0.020, 0.100");
+      index_2 ("1.0, 8.0, 40.0");
+      values ("0.006, 0.015, 0.058", \
+              "0.009, 0.017, 0.059", \
+              "0.020, 0.028, 0.067");
+    }
+  }
+}

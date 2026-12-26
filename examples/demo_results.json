@@ -4,6 +4,7 @@
     "time": "ns",
     "capacitance": "pF"
   },
+  "slew_mode": "latest",
   "metrics": {
     "wns_ns": -0.017064,
     "tns_ns": -0.026883,
