@@ -2,7 +2,7 @@
 
 [![Python tests](https://github.com/Navametha/python-sta-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/Navametha/python-sta-engine/actions/workflows/tests.yml)
 
-**An independent, educational static timing analysis (STA) engine for combinational logic, using Liberty NLDM tables.** Pure Python, no runtime dependencies.
+**An independent,static timing analysis (STA) engine for combinational logic, using Liberty NLDM tables.** Pure Python, no runtime dependencies.
 
 It reads a Liberty library and a gate-level netlist, propagates late rise/fall arrival times and slews, and reports endpoint slack, WNS/TNS and critical paths. It is **not a replacement for PrimeTime, OpenSTA, or other signoff STA tools**.
 
