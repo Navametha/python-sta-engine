@@ -15,15 +15,17 @@ There are two flows:
 
 ## Quick start
 
-Requires Python 3.10 or newer.
+Requires Python 3.10 or newer. On Windows, activate the environment with `.venv\Scripts\Activate.ps1`.
 
 ```bash
 git clone https://github.com/Navametha/python-sta-engine.git
 cd python-sta-engine
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -e .
 
 python-sta --liberty examples/demo.lib --netlist examples/demo_netlist.json \
-  --out results/demo.json --report results/demo.rpt
+  --out results/demo.json --csv results/demo.csv --report results/demo.rpt
 ```
 
 ```text
@@ -33,24 +35,36 @@ z                   0.070        0.060    -0.010  fall
 WNS=-0.017 ns  TNS=-0.027 ns  Violations=2
 ```
 
-The worst path in `results/demo.rpt`:
+### Read a violation
+
+The example gives both outputs budgets they cannot meet. This is the worst path in [`examples/demo.rpt`](examples/demo.rpt):
 
 ```text
 Startpoint: b
 Endpoint: y
 Path Type: max
 
-  Point                             Incr      Path
-  ------------------------------------------------
-  b (input arrival)               0.0200    0.0200 f
-  U1/B -> n1                      0.0428    0.0628 r
-  U2/A -> n2                      0.0328    0.0955 f
-  U3/A -> y                       0.0315    0.1271 f
+  Point                             Load      Slew      Incr      Path
+  ----------------------------------------------------------------------
+  b (input arrival)               0.0200    0.0500    0.0200    0.0200 f
+  U1/B -> n1                      0.0100    0.0367    0.0428    0.0628 r
+  U2/A -> n2                      0.0100    0.0248    0.0328    0.0955 f
+  U3/A -> y                       0.0400    0.0235    0.0315    0.1271 f
 
-  data required time                        0.1100
-  data arrival time                         0.1271
-  slack (VIOLATED)                         -0.0171
+  data required time                                            0.1100
+  data arrival time                                             0.1271
+  slack (VIOLATED)                                             -0.0171
 ```
+
+Input b falls at 20 ps. The NAND drives n1 high 42.75 ps later, the inverter drives n2 low after another 32.77 ps, and the buffer adds 31.55 ps. The result reaches y 17.06 ps late.
+
+To see it pass, copy the netlist and set `output_required_ns` to `{"y": 0.14, "z": 0.08}`. The arrival times do not change, because only the constraints did.
+
+### Outputs
+
+- **JSON** has the summary metrics, every endpoint's path, and arrival, slew, load, required time and slack for both edges of every net. A null slack means the net reaches no constrained output.
+- **CSV** has one row per endpoint. The **text report** shows each endpoint's worst path.
+- **Exit status** is 0 when the analysis completes and 2 for invalid input. With `--fail-on-violation`, `python-sta` returns 1 if any endpoint has negative slack, after writing its reports.
 
 The ISCAS flow, on the bundled c17 netlist:
 
@@ -68,7 +82,8 @@ flowchart LR
   N[Netlist and constraints] --> V[Connectivity checks<br/>topological order]
   P --> A[Arrival and slew<br/>propagation]
   V --> A
-  A --> S[Slack, WNS, TNS]
+  A --> B[Backward required<br/>times]
+  B --> S[Net and endpoint slack<br/>WNS, TNS]
   A --> C[Critical-path<br/>traceback]
   S --> R[JSON and text reports]
   C --> R
@@ -84,9 +99,10 @@ WNS = min(0, minimum endpoint slack)
 TNS = sum(min(0, slack) across endpoints)
 ```
 
+- **Required times** are propagated backward through every arc, so each net gets a slack, not only the endpoints. WNS and TNS count endpoints only, once each at their worst edge.
 - **Load** is the sum of fanout input-pin capacitances plus any external output load. Separate rise and fall pin capacitances are used when the library has them.
 - **Interpolation** is bilinear. Outside the table, values are **clamped**, not extrapolated.
-- **Slew where arcs merge** is set by `--slew-mode`. `latest` (default) keeps the slew of the latest-arriving arc. `worst` keeps the largest slew of any arc, which is more pessimistic and is the policy OpenSTA uses.
+- **Slew where arcs merge** is set by `--slew-mode`. `latest` (default) keeps the slew of the latest-arriving arc, which can miss a later path caused by a slower but earlier input. `worst` keeps the largest slew of any arc, which is more pessimistic and is the policy OpenSTA uses.
 
 ### Liberty support
 
@@ -140,7 +156,7 @@ Run with a simplified 45 nm course library and the course's ISCAS/ITC netlists, 
 | b15_1 | 12,543 | 449 | 519 | 1,749.591 ps |
 | b19_1 | 212,728 | 6,642 | 6,669 | 3,625.913 ps |
 
-The b19_1 netlist declares one output more than once; repeated declarations count as one endpoint. Details are in `examples/course_validation_summary.json`.
+The b19_1 netlist declares one output more than once; repeated declarations count as one endpoint. These figures predate version 0.2.0. Details are in `examples/course_validation_summary.json`.
 
 ## Verification
 
@@ -168,7 +184,7 @@ python -m pytest
 ruff check .
 ```
 
-The tests cover a hand-calculated gate delay, Liberty units and templates, slack and path traceback, DFF splitting, malformed input and both commands. CI runs them on Python 3.10, 3.12 and 3.13.
+The tests cover a hand-calculated gate delay, Liberty units and templates, net slack and path traceback, DFF splitting, malformed input and both commands. CI runs them on Python 3.10, 3.12 and 3.13.
 
 ## Limitations
 
@@ -180,7 +196,8 @@ Possible next steps: a structural Verilog reader, an SDC subset, sequential cell
 
 ```text
 src/sta_engine/liberty.py      Liberty reader and NLDM interpolation
-src/sta_engine/engine.py       JSON netlist timing engine and text report
+src/sta_engine/engine.py       JSON netlist timing engine
+src/sta_engine/reports.py      JSON, CSV and text reports
 src/sta_engine/course_isc.py   ISCAS flow
 src/sta_engine/cli.py          python-sta command
 src/sta_engine/course_cli.py   python-sta-isc command

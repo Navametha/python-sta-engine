@@ -16,5 +16,6 @@ jobs:
       - run: python -m pip install -e ".[dev]"
       - run: ruff check .
       - run: python -m pytest
-      - run: python-sta --liberty examples/demo.lib --netlist examples/demo_netlist.json --out /tmp/demo.json
+      - run: python-sta --liberty examples/demo.lib --netlist examples/demo_netlist.json --out /tmp/demo.json --report /tmp/demo.rpt --csv /tmp/demo.csv
+      - run: diff -u examples/demo.rpt /tmp/demo.rpt
       - run: python-sta-isc --liberty examples/demo_simplified.lib --isc examples/c17.isc --out /tmp/c17.json

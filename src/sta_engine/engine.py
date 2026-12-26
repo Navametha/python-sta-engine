@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from math import fsum, isfinite
 from pathlib import Path
 from typing import Any
 
@@ -25,14 +26,27 @@ def _validate_and_order(model: dict[str, Any], cells: dict[str, Cell]) -> list[d
     for key in ("inputs", "instances", "outputs", "constraints"):
         if key not in model:
             raise ValueError(f"Netlist is missing '{key}'")
-    if not model["outputs"]:
-        raise ValueError("Netlist has no outputs to analyze")
+    for key in ("inputs", "outputs"):
+        ports = model[key]
+        if not isinstance(ports, list) or not ports or not all(isinstance(n, str) and n for n in ports):
+            raise ValueError(f"'{key}' must be a nonempty list of net names")
+        if len(set(ports)) != len(ports):
+            raise ValueError(f"Duplicate primary {key}")
     inputs = set(model["inputs"])
-    if len(inputs) != len(model["inputs"]):
-        raise ValueError("Duplicate primary inputs")
     gates = model["instances"]
+    if not isinstance(gates, list):
+        raise ValueError("'instances' must be a list")
     driven = set(inputs)
+    names = set()
     for gate in gates:
+        if not isinstance(gate, dict) or not isinstance(gate.get("inputs"), dict):
+            raise ValueError("Each instance needs an 'inputs' pin map")
+        labels = [gate.get("name"), gate.get("cell"), gate.get("output"), *gate["inputs"].values()]
+        if not all(isinstance(label, str) and label for label in labels):
+            raise ValueError(f"Instance {gate.get('name')} needs a name, cell, output and named input nets")
+        if gate["name"] in names:
+            raise ValueError(f"Duplicate instance: {gate['name']}")
+        names.add(gate["name"])
         if gate["cell"] not in cells:
             raise ValueError(f"Unknown cell {gate['cell']} for instance {gate['name']}")
         cell = cells[gate["cell"]]
@@ -77,6 +91,55 @@ def _validate_and_order(model: dict[str, Any], cells: dict[str, Cell]) -> list[d
     return ordered
 
 
+def _constraints(model: dict[str, Any]) -> list[dict[str, float]]:
+    """Return checked arrival, slew, required-time and load maps for the ports."""
+    if not isinstance(model["constraints"], dict):
+        raise ValueError("'constraints' must be an object")
+    result = []
+    for key, ports, label in (
+        ("input_arrival_ns", "inputs", "arrival"),
+        ("input_slew_ns", "inputs", "slew"),
+        ("output_required_ns", "outputs", "required time"),
+        ("output_load_pf", "outputs", "load"),
+    ):
+        values = model["constraints"].get(key, {})
+        if not isinstance(values, dict):
+            raise ValueError(f"{key} must be an object")
+        checked = {}
+        for net in model[ports]:
+            if net not in values and label != "load":
+                raise ValueError(f"Missing {label} for {net}")
+            value = values.get(net, 0)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+                raise ValueError(f"Expected a finite {label} for {net}")
+            if label in ("slew", "load") and value < 0:
+                raise ValueError(f"Negative {label} for {net}")
+            checked[net] = float(value)
+        result.append(checked)
+    return result
+
+
+def _net_report(states, loads, fanin, required) -> dict[str, Any]:
+    """Propagate required times backward through every arc, not only the critical ones."""
+    limits = {(net, edge): time for net, time in required.items() for edge in ("rise", "fall")}
+    report = {}
+    for net in reversed(states):  # states is in topological order
+        report[net] = {}
+        for edge, state in states[net].items():
+            limit = limits.get((net, edge))
+            report[net][edge] = {
+                "arrival_ns": round(state.time, 9),
+                "slew_ns": round(state.slew, 9),
+                "load_pf": round(loads[edge][net], 9),
+                "required_ns": None if limit is None else round(limit, 9),
+                "slack_ns": None if limit is None else round(limit - state.time, 9),
+            }
+            if limit is not None:
+                for source, delay in fanin[net, edge]:
+                    limits[source] = min(limits.get(source, float("inf")), limit - delay)
+    return report
+
+
 def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "latest") -> dict[str, Any]:
     """Analyze late rise/fall arrivals. All times in ns; loads in pF.
 
@@ -87,16 +150,7 @@ def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "
     if slew_mode not in SLEW_MODES:
         raise ValueError(f"slew_mode must be one of {SLEW_MODES}")
     ordered = _validate_and_order(model, cells)
-    constraints = model["constraints"]
-    input_arrivals = constraints["input_arrival_ns"]
-    input_slews = constraints["input_slew_ns"]
-    required = constraints["output_required_ns"]
-    external_loads = constraints.get("output_load_pf", {})
-    for pi in model["inputs"]:
-        if pi not in input_arrivals or pi not in input_slews:
-            raise ValueError(f"Missing arrival or slew for input: {pi}")
-    if any(float(x) < 0 for x in input_slews.values()) or any(float(x) < 0 for x in external_loads.values()):
-        raise ValueError("Slew and load must be nonnegative")
+    input_arrivals, input_slews, required, external_loads = _constraints(model)
     loads = {edge: defaultdict(float, {k: float(v) for k, v in external_loads.items()})
              for edge in ("rise", "fall")}
     for gate in ordered:
@@ -105,6 +159,7 @@ def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "
             for edge in ("rise", "fall"):
                 loads[edge][source_net] += cell.pins[pin_name].load(edge)
 
+    fanin: dict[tuple[str, str], list[tuple[tuple[str, str], float]]] = defaultdict(list)
     states: dict[str, dict[str, Arrival]] = {}
     for pi in model["inputs"]:
         states[pi] = {edge: Arrival(float(input_arrivals[pi]), float(input_slews[pi])) for edge in ("rise", "fall")}
@@ -138,6 +193,7 @@ def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "
                     input_state = states[net][in_edge]
                     delay = arc.tables["cell_" + out_edge].lookup(input_state.slew, load)
                     slew = arc.tables[out_edge + "_transition"].lookup(input_state.slew, load)
+                    fanin[out, out_edge].append(((net, in_edge), delay))
                     options[out_edge].append(Arrival(
                         input_state.time + delay, slew,
                         (net, in_edge, gate["name"], arc.related_pin, delay),
@@ -148,33 +204,33 @@ def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "
                 state.slew = max(option.slew for option in options[edge])
 
     endpoints = []
+    slacks = []
     for net in model["outputs"]:
-        if net not in required:
-            raise ValueError(f"Missing required time for output: {net}")
         worst_edge = max(("rise", "fall"), key=lambda edge: states[net][edge].time)
         arrival = states[net][worst_edge]
-        req = float(required[net])
+        req = required[net]
+        slacks.append(req - arrival.time)
         path = []
         current, edge = net, worst_edge
         while True:
             state = states[current][edge]
             pred = state.predecessor
             if pred is None:
-                path.append({"net": current, "transition": edge, "arrival_ns": round(state.time, 6),
+                path.append({"net": current, "transition": edge, "arrival_ns": round(state.time, 9),
                              "source": "primary_input"})
                 break
             src, src_edge, instance, pin, arc_delay = pred
-            path.append({"net": current, "transition": edge, "arrival_ns": round(state.time, 6),
-                         "cell_instance": instance, "related_pin": pin, "cell_delay_ns": round(arc_delay, 6)})
+            path.append({"net": current, "transition": edge, "arrival_ns": round(state.time, 9),
+                         "cell_instance": instance, "related_pin": pin, "cell_delay_ns": round(arc_delay, 9)})
             current, edge = src, src_edge
         path.reverse()
         endpoints.append({
             "endpoint": net,
-            "arrival_ns": round(arrival.time, 6),
-            "rise_arrival_ns": round(states[net]["rise"].time, 6),
-            "fall_arrival_ns": round(states[net]["fall"].time, 6),
-            "required_ns": round(req, 6),
-            "slack_ns": round(req - arrival.time, 6),
+            "arrival_ns": round(arrival.time, 9),
+            "rise_arrival_ns": round(states[net]["rise"].time, 9),
+            "fall_arrival_ns": round(states[net]["fall"].time, 9),
+            "required_ns": round(req, 9),
+            "slack_ns": round(req - arrival.time, 9),
             "worst_transition": worst_edge,
             "critical_path": path,
         })
@@ -184,37 +240,16 @@ def analyze(model: dict[str, Any], cells: dict[str, Cell], *, slew_mode: str = "
         "units": {"time": "ns", "capacitance": "pF"},
         "slew_mode": slew_mode,
         "metrics": {
-            "wns_ns": round(min(0.0, min(e["slack_ns"] for e in endpoints)), 6),
-            "tns_ns": round(sum(min(0.0, e["slack_ns"]) for e in endpoints), 6),
+            "wns_ns": round(min(0.0, min(e["slack_ns"] for e in endpoints)), 9),
+            "tns_ns": round(fsum(min(0.0, slack) for slack in slacks), 9),
             "violating_endpoints": sum(e["slack_ns"] < 0 for e in endpoints),
             "endpoints_analyzed": len(endpoints),
         },
         "endpoints": endpoints,
+        "nets": _net_report(states, loads, fanin, required),
     }
 
 
 def run(liberty_path: Path, netlist_path: Path, *, slew_mode: str = "latest") -> dict[str, Any]:
     model = json.loads(netlist_path.read_text(encoding="utf-8"))
     return analyze(model, parse_liberty(liberty_path.read_text(encoding="utf-8")), slew_mode=slew_mode)
-
-
-def format_report(result: dict[str, Any]) -> str:
-    """Render every endpoint's worst path in a report_timing-like layout."""
-    lines = []
-    for endpoint in result["endpoints"]:
-        path = endpoint["critical_path"]
-        lines += [f"Startpoint: {path[0]['net']}", f"Endpoint: {endpoint['endpoint']}", "Path Type: max", "",
-                  f"  {'Point':<28}{'Incr':>10}{'Path':>10}", "  " + "-" * 48]
-        for step in path:
-            if "cell_instance" in step:
-                point = f"{step['cell_instance']}/{step['related_pin']} -> {step['net']}"
-                increment = step["cell_delay_ns"]
-            else:
-                point, increment = f"{step['net']} (input arrival)", step["arrival_ns"]
-            edge = "r" if step["transition"] == "rise" else "f"
-            lines.append(f"  {point:<28}{increment:>10.4f}{step['arrival_ns']:>10.4f} {edge}")
-        status = "VIOLATED" if endpoint["slack_ns"] < 0 else "MET"
-        lines += ["", f"  {'data required time':<38}{endpoint['required_ns']:>10.4f}",
-                  f"  {'data arrival time':<38}{endpoint['arrival_ns']:>10.4f}",
-                  f"  {f'slack ({status})':<38}{endpoint['slack_ns']:>10.4f}", ""]
-    return "\n".join(lines)

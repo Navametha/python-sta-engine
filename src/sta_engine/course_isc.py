@@ -13,6 +13,7 @@ import json
 import re
 from collections import defaultdict, deque
 from dataclasses import dataclass
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +48,10 @@ def _blocks(source: str, name: str):
 
 
 def _numbers(raw: str) -> tuple[float, ...]:
-    return tuple(float(v.strip()) for v in raw.split(",") if v.strip())
+    values = tuple(float(v.strip()) for v in raw.split(",") if v.strip())
+    if not all(isfinite(v) for v in values):
+        raise ValueError("Non-finite NLDM value")
+    return values
 
 
 def _table(body: str) -> Table:
@@ -123,6 +127,8 @@ def read_isc(text: str) -> tuple[list[str], list[str], dict[str, Gate]]:
             fanins = tuple(tok.strip() for tok in raw.split(","))
             if not fanins or not all(x.isdigit() for x in fanins):
                 raise ValueError(f"Invalid fanin list at line {lineno}")
+            if kind.upper() in {"INV", "NOT", "BUF", "DFF"} and len(fanins) != 1:
+                raise ValueError(f"{kind} needs exactly one fanin at line {lineno}")
             if node in gates:
                 raise ValueError(f"Duplicate gate identifier: {node}")
             gates[node] = Gate(node, kind.upper(), fanins)
@@ -142,6 +148,8 @@ def _prepare_graph(inputs: list[str], outputs: list[str], gates: dict[str, Gate]
     # A DFF's Q output (the numbered left-hand side) becomes a pseudo-input;
     # its D input becomes a pseudo-output. This does not time the DFF itself.
     dff = [g for g in gates.values() if g.kind == "DFF"]
+    if set(inputs) & gates.keys():
+        raise ValueError("Primary inputs must not have gate drivers")
     pi = list(dict.fromkeys(inputs + [g.identifier for g in dff]))
     po = list(dict.fromkeys(outputs + [g.fanins[0] for g in dff]))
     gate_map = {n: g for n, g in gates.items() if g.kind != "DFF"}
@@ -187,6 +195,8 @@ def analyze_course(
     ``required_ps`` is an optional externally assigned budget, useful for
     comparing runs; default reproduces the course's relative required time.
     """
+    if not all(isfinite(v) for v in (input_slew_ps, required_ps, required_scale) if v is not None):
+        raise ValueError("Slew, required time and required scale must be finite")
     if input_slew_ps < 0 or (required_ps is not None and required_ps < 0) or required_scale <= 0:
         raise ValueError("Slew, fixed required time and required scale must be nonnegative/positive")
     cells = read_course_library(library)

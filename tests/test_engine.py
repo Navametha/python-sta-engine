@@ -26,7 +26,7 @@ class TestResults(unittest.TestCase):
         high = 0.0580 + (0.0900 - 0.0580) / 9
         expected = 0.020 + low + 0.375 * (high - low)
         z = next(e for e in analyze(self.model, self.cells)["endpoints"] if e["endpoint"] == "z")
-        self.assertAlmostEqual(z["fall_arrival_ns"], expected, places=6)
+        self.assertAlmostEqual(z["fall_arrival_ns"], expected, places=9)
 
     def test_committed_example_is_current(self):
         committed = json.loads((EXAMPLES / "demo_results.json").read_text())
@@ -71,8 +71,8 @@ class TestInputErrors(unittest.TestCase):
     def test_clear_messages(self):
         self.check("Unknown cell NOPE", lambda m: m["instances"][0].update(cell="NOPE"))
         self.check("Undriven input nets for U2: ghost", lambda m: m["instances"][1]["inputs"].update(A="ghost"))
-        self.check("arrival or slew for input: a", lambda m: m["constraints"]["input_slew_ns"].pop("a"))
-        self.check("no outputs", lambda m: m.update(outputs=[]))
+        self.check("Missing slew for a", lambda m: m["constraints"]["input_slew_ns"].pop("a"))
+        self.check("nonempty list", lambda m: m.update(outputs=[]))
         self.check("missing 'constraints'", lambda m: m.pop("constraints"))
 
 

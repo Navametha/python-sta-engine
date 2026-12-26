@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from bisect import bisect_right
 from dataclasses import dataclass, field
+from math import isfinite
 
 TABLE_NAMES = ("cell_rise", "cell_fall", "rise_transition", "fall_transition")
 SENSES = ("negative_unate", "positive_unate", "non_unate")
@@ -180,7 +181,10 @@ def _unit_scales(library: _Group) -> tuple[float, float]:
 
 
 def _numbers(items: list[str]) -> tuple[float, ...]:
-    return tuple(float(v) for item in items for v in re.split(r"[,\s]+", item) if v)
+    values = tuple(float(v) for item in items for v in re.split(r"[,\s]+", item) if v)
+    if not all(isfinite(v) for v in values):
+        raise ValueError("Non-finite NLDM value")
+    return values
 
 
 def _table(group: _Group, templates: dict[str, _Group], time: float, cap: float) -> Table:
@@ -263,6 +267,8 @@ def parse_liberty(text: str) -> dict[str, Cell]:
             arcs = tuple(_arcs(name, pin, templates, time, cap)) if direction == "output" else ()
             by_edge = [float(pin.attributes[k]) * cap if k in pin.attributes else None
                        for k in ("rise_capacitance", "fall_capacitance")]
+            if not all(isfinite(c) and c >= 0 for c in (capacitance, *by_edge) if c is not None):
+                raise ValueError(f"Invalid capacitance on {name}/{' '.join(pin.args)}")
             for pin_name in pin.args:
                 pins[pin_name] = Pin(direction, capacitance, arcs, *by_edge)
         if pins:

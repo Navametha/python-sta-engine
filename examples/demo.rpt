@@ -1,0 +1,29 @@
+Late timing analysis | time in ns | load in pF
+
+Startpoint: b
+Endpoint: y
+Path Type: max
+
+  Point                             Load      Slew      Incr      Path
+  ----------------------------------------------------------------------
+  b (input arrival)               0.0200    0.0500    0.0200    0.0200 f
+  U1/B -> n1                      0.0100    0.0367    0.0428    0.0628 r
+  U2/A -> n2                      0.0100    0.0248    0.0328    0.0955 f
+  U3/A -> y                       0.0400    0.0235    0.0315    0.1271 f
+
+  data required time                                            0.1100
+  data arrival time                                             0.1271
+  slack (VIOLATED)                                             -0.0171
+
+Startpoint: b
+Endpoint: z
+Path Type: max
+
+  Point                             Load      Slew      Incr      Path
+  ----------------------------------------------------------------------
+  b (input arrival)               0.0200    0.0500    0.0200    0.0200 r
+  U4/A -> z                       0.0200    0.0418    0.0498    0.0698 f
+
+  data required time                                            0.0600
+  data arrival time                                             0.0698
+  slack (VIOLATED)                                             -0.0098

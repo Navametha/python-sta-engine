@@ -6,19 +6,19 @@
   },
   "slew_mode": "latest",
   "metrics": {
-    "wns_ns": -0.017064,
-    "tns_ns": -0.026883,
+    "wns_ns": -0.017064141,
+    "tns_ns": -0.026883585,
     "violating_endpoints": 2,
     "endpoints_analyzed": 2
   },
   "endpoints": [
     {
       "endpoint": "y",
-      "arrival_ns": 0.127064,
-      "rise_arrival_ns": 0.12312,
-      "fall_arrival_ns": 0.127064,
+      "arrival_ns": 0.127064141,
+      "rise_arrival_ns": 0.123120182,
+      "fall_arrival_ns": 0.127064141,
       "required_ns": 0.11,
-      "slack_ns": -0.017064,
+      "slack_ns": -0.017064141,
       "worst_transition": "fall",
       "critical_path": [
         {
@@ -38,28 +38,28 @@
         {
           "net": "n2",
           "transition": "fall",
-          "arrival_ns": 0.095519,
+          "arrival_ns": 0.09551875,
           "cell_instance": "U2",
           "related_pin": "A",
-          "cell_delay_ns": 0.032769
+          "cell_delay_ns": 0.03276875
         },
         {
           "net": "y",
           "transition": "fall",
-          "arrival_ns": 0.127064,
+          "arrival_ns": 0.127064141,
           "cell_instance": "U3",
           "related_pin": "A",
-          "cell_delay_ns": 0.031545
+          "cell_delay_ns": 0.031545391
         }
       ]
     },
     {
       "endpoint": "z",
-      "arrival_ns": 0.069819,
-      "rise_arrival_ns": 0.065819,
-      "fall_arrival_ns": 0.069819,
+      "arrival_ns": 0.069819444,
+      "rise_arrival_ns": 0.065819444,
+      "fall_arrival_ns": 0.069819444,
       "required_ns": 0.06,
-      "slack_ns": -0.009819,
+      "slack_ns": -0.009819444,
       "worst_transition": "fall",
       "critical_path": [
         {
@@ -71,12 +71,126 @@
         {
           "net": "z",
           "transition": "fall",
-          "arrival_ns": 0.069819,
+          "arrival_ns": 0.069819444,
           "cell_instance": "U4",
           "related_pin": "A",
-          "cell_delay_ns": 0.049819
+          "cell_delay_ns": 0.049819444
         }
       ]
     }
-  ]
+  ],
+  "nets": {
+    "y": {
+      "rise": {
+        "arrival_ns": 0.123120182,
+        "slew_ns": 0.021151432,
+        "load_pf": 0.04,
+        "required_ns": 0.11,
+        "slack_ns": -0.013120182
+      },
+      "fall": {
+        "arrival_ns": 0.127064141,
+        "slew_ns": 0.023545391,
+        "load_pf": 0.04,
+        "required_ns": 0.11,
+        "slack_ns": -0.017064141
+      }
+    },
+    "n2": {
+      "rise": {
+        "arrival_ns": 0.09596875,
+        "slew_ns": 0.02321875,
+        "load_pf": 0.01,
+        "required_ns": 0.082848568,
+        "slack_ns": -0.013120182
+      },
+      "fall": {
+        "arrival_ns": 0.09551875,
+        "slew_ns": 0.02476875,
+        "load_pf": 0.01,
+        "required_ns": 0.078454609,
+        "slack_ns": -0.017064141
+      }
+    },
+    "z": {
+      "rise": {
+        "arrival_ns": 0.065819444,
+        "slew_ns": 0.039819444,
+        "load_pf": 0.02,
+        "required_ns": 0.06,
+        "slack_ns": -0.005819444
+      },
+      "fall": {
+        "arrival_ns": 0.069819444,
+        "slew_ns": 0.041819444,
+        "load_pf": 0.02,
+        "required_ns": 0.06,
+        "slack_ns": -0.009819444
+      }
+    },
+    "n1": {
+      "rise": {
+        "arrival_ns": 0.06275,
+        "slew_ns": 0.03675,
+        "load_pf": 0.01,
+        "required_ns": 0.045685859,
+        "slack_ns": -0.017064141
+      },
+      "fall": {
+        "arrival_ns": 0.06675,
+        "slew_ns": 0.03875,
+        "load_pf": 0.01,
+        "required_ns": 0.053629818,
+        "slack_ns": -0.013120182
+      }
+    },
+    "c": {
+      "rise": {
+        "arrival_ns": 0.015,
+        "slew_ns": 0.03,
+        "load_pf": 0.01,
+        "required_ns": 0.014875,
+        "slack_ns": -0.000125
+      },
+      "fall": {
+        "arrival_ns": 0.015,
+        "slew_ns": 0.03,
+        "load_pf": 0.01,
+        "required_ns": 0.018875,
+        "slack_ns": 0.003875
+      }
+    },
+    "b": {
+      "rise": {
+        "arrival_ns": 0.02,
+        "slew_ns": 0.05,
+        "load_pf": 0.02,
+        "required_ns": 0.006879818,
+        "slack_ns": -0.013120182
+      },
+      "fall": {
+        "arrival_ns": 0.02,
+        "slew_ns": 0.05,
+        "load_pf": 0.02,
+        "required_ns": 0.002935859,
+        "slack_ns": -0.017064141
+      }
+    },
+    "a": {
+      "rise": {
+        "arrival_ns": 0.02,
+        "slew_ns": 0.04,
+        "load_pf": 0.01,
+        "required_ns": 0.009129818,
+        "slack_ns": -0.010870182
+      },
+      "fall": {
+        "arrival_ns": 0.02,
+        "slew_ns": 0.04,
+        "load_pf": 0.01,
+        "required_ns": 0.005185859,
+        "slack_ns": -0.014814141
+      }
+    }
+  }
 }

@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 
 from .course_isc import run_course, write_course_reports
+from .reports import check_paths
 
 
 def main() -> None:
@@ -19,11 +20,12 @@ def main() -> None:
                        help="Scale factor times circuit delay (default 1.1)")
     args = parser.parse_args()
     try:
+        check_paths([args.liberty, args.isc], [args.out, args.csv, args.report])
         output = run_course(args.liberty, args.isc, input_slew_ps=args.input_slew_ps,
                             required_ps=args.required_ps, required_scale=args.required_scale)
+        write_course_reports(output, args.out, args.csv, args.report)
     except (OSError, ValueError) as error:
         parser.exit(2, f"error: {error}\n")
-    write_course_reports(output, args.out, args.csv, args.report)
     m = output["metrics"]
     print(f"Gates={m['combinational_gates']} DFFs={m['split_dff_count']} endpoints={m['endpoints_analyzed']}")
     print(f"Circuit delay: {m['circuit_delay_ns']*1000:.4f} ps")
