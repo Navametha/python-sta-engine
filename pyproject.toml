@@ -9,7 +9,6 @@ description = "Educational combinational static timing analyzer with NLDM interp
 requires-python = ">=3.10"
 authors = [{name = "Navametha Ramkumar"}]
 readme = "README.md"
-license = {text = "MIT"}
 
 [project.optional-dependencies]
 dev = ["pytest", "ruff"]
