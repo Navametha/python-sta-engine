@@ -8,15 +8,65 @@ true setup/hold checks are modeled. DFF boundaries are split into pseudo-PI/PO.
 """
 from __future__ import annotations
 
-from collections import defaultdict, deque
-from dataclasses import dataclass
 import csv
 import json
-from pathlib import Path
 import re
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from .liberty import Table, _blocks, _table
+from .liberty import Table
+
+
+def _blocks(source: str, name: str):
+    """Yield (argument, balanced-block-content) for named Liberty groups."""
+    pattern = re.compile(r"\b" + re.escape(name) + r"\s*\(\s*([^()]*)\s*\)\s*\{", re.S)
+    offset = 0
+    while match := pattern.search(source, offset):
+        depth = 1
+        i = match.end()
+        start = i
+        quoted = False
+        while i < len(source):
+            ch = source[i]
+            if ch == '"' and (i == 0 or source[i - 1] != "\\"):
+                quoted = not quoted
+            if not quoted:
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        yield match.group(1).strip().strip('"'), source[start:i]
+                        offset = i + 1
+                        break
+            i += 1
+        else:
+            raise ValueError(f"Unbalanced Liberty group: {name}")
+
+
+def _numbers(raw: str) -> tuple[float, ...]:
+    return tuple(float(v.strip()) for v in raw.split(",") if v.strip())
+
+
+def _table(body: str) -> Table:
+    axes = []
+    for key in ("index_1", "index_2"):
+        m = re.search(r"\b" + key + r'\s*\(\s*"([^"]+)"\s*\)\s*;', body, re.S)
+        if not m:
+            raise ValueError(f"NLDM {key} must be explicit")
+        axis = _numbers(m.group(1))
+        if not axis or any(a >= b for a, b in zip(axis, axis[1:])):
+            raise ValueError(f"NLDM {key} must be strictly increasing")
+        axes.append(axis)
+    m = re.search(r"\bvalues\s*\((.*?)\)\s*;", body, re.S)
+    if not m:
+        raise ValueError("Missing NLDM values")
+    rows = tuple(_numbers(row) for row in re.findall(r'"([^"]+)"', m.group(1)))
+    if len(rows) != len(axes[0]) or any(len(row) != len(axes[1]) for row in rows):
+        raise ValueError("NLDM dimensions do not match indices")
+    return Table(axes[0], axes[1], rows)
 
 
 @dataclass(frozen=True)
@@ -204,10 +254,14 @@ def analyze_course(
             "path_group": "course_isc", "path_type": "max",
         })
     endpoint_rows.sort(key=lambda x: (x["slack_ns"], x["endpoint"]))
+    def slack_fields(node: str) -> dict[str, float | None]:
+        if required[node] == float("inf"):
+            return {"required_ns": None, "slack_ns": None}
+        return {"required_ns": round(required[node], 9), "slack_ns": round(required[node] - arrivals[node], 9)}
+
     gate_rows = [
         {"node": f"{g.kind}-n{g.identifier}", "arrival_ns": round(arrivals[g.identifier], 9),
-         "required_ns": round(required[g.identifier], 9) if required[g.identifier] != float("inf") else None,
-         "slack_ns": round(required[g.identifier] - arrivals[g.identifier], 9) if required[g.identifier] != float("inf") else None,
+         **slack_fields(g.identifier),
          "load_ff": round(loads[g.identifier], 6), "slew_ns": round(slews[g.identifier], 9)}
         for g in ordered
     ]

@@ -1,9 +1,9 @@
 import copy
 import json
-from pathlib import Path
 import unittest
+from pathlib import Path
 
-from sta_engine import Table, parse_liberty, analyze, run
+from sta_engine import Table, analyze, parse_liberty, run
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
@@ -73,7 +73,8 @@ class TestEngine(unittest.TestCase):
             analyze(m,self.cells)
 
     def test_read_files(self):
-        self.assertEqual(run(EXAMPLES / "demo.lib", EXAMPLES / "demo_netlist.json")["analysis"], "combinational_max_delay")
+        result = run(EXAMPLES / "demo.lib", EXAMPLES / "demo_netlist.json")
+        self.assertEqual(result["analysis"], "combinational_max_delay")
 
 
 if __name__ == "__main__":

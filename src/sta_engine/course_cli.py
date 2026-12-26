@@ -1,6 +1,7 @@
 """Run the separate ISCAS/course simplified-Liberty compatibility mode."""
 import argparse
 from pathlib import Path
+
 from .course_isc import run_course, write_course_reports
 
 
@@ -14,10 +15,14 @@ def main() -> None:
     parser.add_argument("--input-slew-ps", type=float, default=2.0)
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--required-ps", type=float, help="Fixed max endpoint required time in ps")
-    group.add_argument("--required-scale", type=float, default=1.1, help="Scale factor times circuit delay (default 1.1)")
+    group.add_argument("--required-scale", type=float, default=1.1,
+                       help="Scale factor times circuit delay (default 1.1)")
     args = parser.parse_args()
-    output = run_course(args.liberty, args.isc, input_slew_ps=args.input_slew_ps,
-                        required_ps=args.required_ps, required_scale=args.required_scale)
+    try:
+        output = run_course(args.liberty, args.isc, input_slew_ps=args.input_slew_ps,
+                            required_ps=args.required_ps, required_scale=args.required_scale)
+    except (OSError, ValueError) as error:
+        parser.exit(2, f"error: {error}\n")
     write_course_reports(output, args.out, args.csv, args.report)
     m = output["metrics"]
     print(f"Gates={m['combinational_gates']} DFFs={m['split_dff_count']} endpoints={m['endpoints_analyzed']}")

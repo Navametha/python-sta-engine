@@ -2,7 +2,8 @@
 import tempfile
 import unittest
 from pathlib import Path
-from sta_engine.course_isc import (read_course_library, read_isc, analyze_course, write_course_reports)
+
+from sta_engine.course_isc import analyze_course, read_course_library, read_isc, write_course_reports
 
 
 def table(value):
